@@ -1,15 +1,15 @@
 # Два исходных тексты
 # Настройки (измените значения здесь вместо передачи через CLI)
-SOURCE_PARAM_ID = 57  # id параметра в 2.txt который копируем в 1.txt (по умолчанию 8)
+SOURCE_PARAM_ID = 7  # индекс (0-based) в записи из extract.txt откуда берём значение для вставки в sourse.txt
 replace_param = 9999  # параметр замены
 OUTPUT_TO_FILE = False  # если True — будет записан файл OUT_FILENAME
 OUT_FILENAME = '1_updated.txt'
-# Новый параметр: если True — поведение как раньше (берём данные из 2.txt).
-# Если False — вместо 2.txt будут браться значения из 3.txt (просто числа через пробел).
+# Новый параметр: если True — поведение как раньше (берём данные из extract.txt).
+# Если False — вместо extract.txt будут браться значения из parametrs_in_turn.txt (просто числа через пробел).
 FROM_OBJECT = True
-# Когда FROM_OBJECT == False: `3.txt` содержит простые числовые значения через пробел.
+# Когда FROM_OBJECT == False: `parametrs_in_turn.txt` содержит простые числовые значения через пробел.
 # Мы просто отсортируем эти значения по возрастанию и назначим их в порядке
-# следования объектов из `1.txt` (для объектов, у которых есть placeholder replace_param).
+# следования объектов из `sourse.txt` (для объектов, у которых есть placeholder replace_param).
 import sys
 import traceback
 
@@ -25,28 +25,28 @@ def parse_num(token):
             return token
 
 try:
-    with open('1.txt', 'r', encoding='utf-8') as f:
+    with open('sourse.txt', 'r', encoding='utf-8') as f:
         text1 = f.read()
 except FileNotFoundError:
-    print("1.txt not found. Please provide 1.txt in the script folder and try again.")
+    print("sourse.txt not found. Please provide sourse.txt in the script folder and try again.")
     sys.exit(1)
 if FROM_OBJECT:
     try:
-        with open('2.txt', 'r', encoding='utf-8') as f:
+        with open('extract.txt', 'r', encoding='utf-8') as f:
             text2 = f.read()
     except FileNotFoundError:
-        print("2.txt not found. Continuing with empty 2.txt")
+        print("extract.txt not found. Continuing with empty extract.txt")
         text2 = ""
 else:
-    # При FROM_OBJECT == False читаем файл 3.txt, содержащий значения через пробел
-    # Эти значения будут использованы для подстановки вместо 2.txt
+    # При FROM_OBJECT == False читаем файл parametrs_in_turn.txt, содержащий значения через пробел
+    # Эти значения будут использованы для подстановки вместо extract.txt
     try:
-        with open('3.txt', 'r', encoding='utf-8') as f:
+        with open('parametrs_in_turn.txt', 'r', encoding='utf-8') as f:
             text3 = f.read()
     except FileNotFoundError:
-        print("3.txt not found. Aborting.")
+        print("parametrs_in_turn.txt not found. Aborting.")
         text3 = ""
-    # Когда мы не используем 2.txt, гарантируем, что переменная text2 всё равно определена
+    # Когда мы не используем extract.txt, гарантируем, что переменная text2 всё равно определена
     text2 = ""
 
 
@@ -67,29 +67,21 @@ missing_param8_count = 0
 invalid_objects2 = 0
 missing_placeholder_count = 0
 for obj in objects2:
-    # Разбиваем объект на числа, удаляем пустые части и конвертируем в int
+    # Разбиваем объект на токены и парсим числа (int/float), оставляем строки как есть
     parts = [p.strip() for p in obj.split(",") if p.strip()]
     if not parts:
         continue
-    try:
-        params = list(map(int, parts))
-    except ValueError:
-        # Пропускаем некорректные записи во втором тексте
-        invalid_objects2 += 1
-        continue
+    params = [parse_num(p) for p in parts]
     # 4-й параметр находится на индексе 3 (считаем с 0)
     if len(params) > 3:
         key = params[3]
         lookup[key] = params
-        # Найдём значение параметра с id == SOURCE_PARAM_ID (если есть) в формате пар [id, value]
-        val = None
-        for i in range(0, len(params) - 1, 2):
-            if params[i] == SOURCE_PARAM_ID:
-                val = params[i + 1]
-                break
-        lookup_param[key] = val
+        # Ранее поиск выполнялся по предыдущему параметру (id==SOURCE_PARAM_ID).
+        # Теперь SOURCE_PARAM_ID рассматривается как индекс в списке params (0-based).
+        # Сохраняем весь params для дальнейшего индексного доступа.
+        lookup_param[key] = None
 
-# Авто-детекция смещения ключей между 1.txt и 2.txt (если ключи не совпадают напрямую)
+# Авто-детекция смещения ключей между sourse.txt и extract.txt (если ключи не совпадают напрямую)
 keys1 = set()
 for o in objects1:
     parts = [p.strip() for p in o.split(",") if p.strip()]
@@ -117,13 +109,13 @@ if keys1 and keys2:
         # принимаем смещение только если оно покрывает большую часть пар (heuristic)
         if cnt >= max(1, min(len(keys1), len(keys2)) // 2):
             offset = offset_val
-            print(f"Auto-detected key offset between 1.txt and 2.txt: {offset} (count={cnt})")
+            print(f"Auto-detected key offset between sourse.txt and extract.txt: {offset} (count={cnt})")
         else:
             print(f"No clear key offset detected (top candidate {most_common[0]})")
 else:
     print("No keys found in one of files for offset detection")
 
-# Если FROM_OBJECT == False — подготовим список значений из 3.txt
+# Если FROM_OBJECT == False — подготовим список значений из parametrs_in_turn.txt
 values_from_3 = []
 if not FROM_OBJECT:
     # Разделяем по любым пробельным символам и приводим к int, игнорируя некорректные
@@ -132,7 +124,7 @@ if not FROM_OBJECT:
             values_from_3.append(int(tok))
         except ValueError:
             continue
-    print(f"Loaded {len(values_from_3)} numeric values from 3.txt")
+    print(f"Loaded {len(values_from_3)} numeric values from parametrs_in_turn.txt")
 
 # Короткая сводка по загруженным данным
 print(f"Loaded: objects1={len(objects1)}, objects2={len(objects2)}, lookup_entries={len(lookup)}, invalid_objects2={invalid_objects2}")
@@ -149,7 +141,7 @@ if not FROM_OBJECT:
     parsed_objs = []
     for idx, o in enumerate(objects1):
         parts = [p.strip() for p in o.split(",") if p.strip()]
-        # parse numbers robustly for 1.txt objects (ints or floats)
+        # parse numbers robustly for sourse.txt objects (ints or floats)
         p = [parse_num(x) for x in parts] if parts else []
         parsed_objs.append(p)
         # проверим, есть ли значение replace_param среди значений (вторых элементов пар)
@@ -160,9 +152,9 @@ if not FROM_OBJECT:
                 break
         if has_ph:
             idxs_with_placeholder.append(idx)
-    # Порядок назначения — порядок следования объектов в `1.txt`.
+    # Порядок назначения — порядок следования объектов в `sourse.txt`.
     objects1_for_assignment = idxs_with_placeholder
-    # Отсортируем значения из 3.txt по возрастанию (требование — простые значения через пробел)
+    # Отсортируем значения из parametrs_in_turn.txt по возрастанию (требование — простые значения через пробел)
     values_from_3.sort()
     # Укажем индекс в списке values_from_3, который будет назначаться следующим
     assign_value_pos = 0
@@ -180,9 +172,9 @@ for idx, obj in enumerate(objects1):
         continue
     key = params1[3]  # 4-й параметр для поиска
     value_for_replace_param = None
-    # Если FROM_OBJECT == True — старая логика поиска по 2.txt
+    # Если FROM_OBJECT == True — старая логика поиска по extract.txt
     if FROM_OBJECT:
-        # Попытки поиска соответствующего объекта во 2.txt: прямой ключ, либо с применением смещения, если обнаружено
+        # Попытки поиска соответствующего объекта во extract.txt: прямой ключ, либо с применением смещения, если обнаружено
         found_key = None
         if key in lookup:
             found_key = key
@@ -199,17 +191,16 @@ for idx, obj in enumerate(objects1):
             params2 = lookup.get(found_key)
             reason = None
             if params2:
-                # 1) поиск по id==SOURCE_PARAM_ID
-                for j in range(0, len(params2) - 1, 2):
-                    if params2[j] == SOURCE_PARAM_ID:
-                        value_for_replace_param = params2[j + 1]
-                        reason = f'id=={SOURCE_PARAM_ID}'
-                        break
-                # 2) fallback: позиция 7
+                # Новый поворот: PRIMARY — берём значение по индексу SOURCE_PARAM_ID (0-based)
+                # Если индекс недопустим или отсутствует — используем прежние fallbacks
+                if isinstance(SOURCE_PARAM_ID, int) and 0 <= SOURCE_PARAM_ID < len(params2):
+                    value_for_replace_param = params2[SOURCE_PARAM_ID]
+                    reason = f'index=={SOURCE_PARAM_ID}'
+                # fallback: позиция 7 (8-й элемент)
                 if value_for_replace_param is None and len(params2) > 7:
                     value_for_replace_param = params2[7]
                     reason = 'pos7'
-                # 3) fallback: последнее значение
+                # fallback: последнее значение
                 if value_for_replace_param is None and len(params2) > 1:
                     value_for_replace_param = params2[-1]
                     reason = 'last'
